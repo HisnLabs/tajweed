@@ -299,7 +299,7 @@ SIFA_LETTERS = set('رلا')
 
 
 def listen(ref, heard, heard_sifat=None, langs=('ar', 'en', 'fr'), heard_probs=None, min_prob=0.7, min_prob_jali=None,
-           heard_times=None, tempo=None):
+           heard_times=None, tempo=None, onset=ONSET):
     """heard_probs: the model's confidence for each heard symbol: a remark about sounds it is not sure of
     (< min_prob) is left out: better say nothing than correct a reciter who was right. A clear mistake (another letter,
     vowel or sound) asks for more: min_prob_jali (default: min_prob).
@@ -308,6 +308,8 @@ def listen(ref, heard, heard_sifat=None, langs=('ar', 'en', 'fr'), heard_probs=N
     heard_times: the time (s) of each heard symbol, plus the end of the last one (tajweed.hear): long madds are then
     measured in seconds. tempo: a list kept by the caller for the whole session (the natural madds heard so far), for a
     phrase with too few natural madds of its own.
+    onset: how many sounds at the start of the phrase are not judged for another letter / a dropped sound (default ONSET,
+    for audio cut by a recorder or a voice-activity detector). Pass 0 when the caller knows the audio starts cleanly.
     → one entry per word: {'word', 'index', 'ok', 'notes': [{'rule', 'severity', 'expected', 'heard', 'msg': {lang: text}}],
        'madd': [{'rule', 'heard': 2|4|6, 'name': {lang: text}}]}  (every madd other than the natural one, as heard)"""
     heard = heard.replace(' ', '')
@@ -397,7 +399,7 @@ def listen(ref, heard, heard_sifat=None, langs=('ar', 'en', 'fr'), heard_probs=N
             continue  # a hamza Warsh drops (naql, ibdal) heard anyway: the models learned Hafs first; not judged
         w = next((k for k, (a, z) in enumerate(ref.spans) if a <= i1 < z), len(ref.words) - 1)
         pos[0], span[0] = i1, (j1, j2)
-        if i1 < ONSET: continue  # the first sounds of a breath: often clipped or attacked by the recording, not the reciter
+        if i1 < onset: continue  # the first sounds of a breath: often clipped or attacked by the recording, not the reciter
         e_core, g_core = strip_len(exp), strip_len(got)
         if e_core == g_core: continue  # only lengths differ
         if unsure(j1, j2, jali_thr): continue
