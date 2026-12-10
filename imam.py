@@ -282,6 +282,8 @@ def _msg(kind, lang, **k):
                   'fr': 'mauvaise voyelle : {heard} au lieu de {want}'},
         'dropped': {'ar': 'سقط حرف: {want}', 'en': 'a sound was dropped: {want}', 'fr': 'un son a été omis : {want}'},
         'added': {'ar': 'زيادة: {heard}', 'en': 'an extra sound: {heard}', 'fr': 'un son en trop : {heard}'},
+        'shadda_added': {'ar': 'تشديد زائد على {letter}', 'en': 'extra shadda on {letter}: the letter is doubled but is single here',
+                         'fr': 'chadda en trop sur {letter} : la lettre est doublée alors qu’elle est simple ici'},
         'word_missing': {'ar': 'لم تُقرأ هذه الكلمة', 'en': 'this word was not heard', 'fr': 'ce mot n’a pas été entendu'},
         'sifa': {'ar': '{letter}: {heard} بدل {want}', 'en': '{letter}: {heard_en} instead of {want_en}',
                  'fr': '{letter} : {heard_fr} au lieu de {want_fr}'},
@@ -296,6 +298,17 @@ SIFA_NAME = {  # only what a teacher corrects: tafkhim / tarqiq where it depends
                            'low_mofakham': ('تفخيم خفيف', 'slightly heavy', 'légèrement emphatique')},
 }
 SIFA_LETTERS = set('رلا')
+
+
+def _doubles_neighbour(phonemes, i, got):
+    """The consonant if an inserted sound only repeats the expected consonant just before or just after position i."""
+    sounds = {c for c in got if c not in HARAKAT}
+    if len(sounds) != 1:
+        return None
+    c = sounds.pop()
+    before = next((x for x in reversed(phonemes[:i]) if x not in HARAKAT), None)
+    after = next((x for x in phonemes[i:] if x not in HARAKAT), None)
+    return c if c in (before, after) else None
 
 
 def listen(ref, heard, heard_sifat=None, langs=('ar', 'en', 'fr'), heard_probs=None, min_prob=0.7, min_prob_jali=None,
@@ -416,6 +429,10 @@ def listen(ref, heard, heard_sifat=None, langs=('ar', 'en', 'fr'), heard_probs=N
                 if len(got) >= 2: add(w, 'madd_added', 'khafi', '', got, 'madd_added')
                 continue
             if len(got) == 1 and got in HARAKAT: continue
+            doubled = _doubles_neighbour(ref.phonemes, i1, got)
+            if doubled:  # the letter next to it said twice: a shadda where the text has none
+                add(w, 'shadda_added', 'jali', '', got, 'shadda_added', letter=doubled)
+                continue
             add(w, 'added', 'jali', '', got, 'added', heard=got)
 
     # a word whose sounds are (almost) all missing was skipped
