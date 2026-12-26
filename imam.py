@@ -65,8 +65,9 @@ def default_moshaf(**kw):
 # quran-transcript ≥ 0.7 names the rules by TajweedRuleType instead of one class per rule
 # (ELEWAD_MADD is left out: its long alif is also tagged NORMAL_MADD)
 RULE_TYPES = {'NORMAL_MADD': 'NormalMaddRule', 'MONFASEL_MADD': 'MonfaselMaddRule',
-              'MOTTASEL_MADD': 'MottaselMaddRule', 'LAZIM_MADD': 'LazemMaddRule', 'AARED_MADD': 'AaredMaddRule',
-              'LEEN_MADD': 'LeenMaddRule', 'QALQALAH': 'Qalqalah'}
+              'MOTTASEL_MADD': 'MottaselMaddRule', 'MOTTASEL_PAUSE_MADD': 'MottaselMaddPauseRule',  # the latter since 0.12
+              'LAZIM_MADD': 'LazemMaddRule', 'AARED_MADD': 'AaredMaddRule', 'LEEN_MADD': 'LeenMaddRule',
+              'QALQALAH': 'Qalqalah'}
 
 def _tagged(ph, mappings):
     """(start, end, rule name) of every rule the phonetizer tagged, for quran-transcript 0.6 (rules on each letter
