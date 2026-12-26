@@ -62,6 +62,27 @@ def default_moshaf(**kw):
     a.update(kw); return MoshafAttributes(**a)
 
 
+# quran-transcript ≥ 0.7 names the rules by TajweedRuleType instead of one class per rule
+# (ELEWAD_MADD is left out: its long alif is also tagged NORMAL_MADD)
+RULE_TYPES = {'NORMAL_MADD': 'NormalMaddRule', 'MONFASEL_MADD': 'MonfaselMaddRule',
+              'MOTTASEL_MADD': 'MottaselMaddRule', 'MOTTASEL_PAUSE_MADD': 'MottaselMaddPauseRule',  # the latter since 0.12
+              'LAZIM_MADD': 'LazemMaddRule', 'AARED_MADD': 'AaredMaddRule', 'LEEN_MADD': 'LeenMaddRule',
+              'QALQALAH': 'Qalqalah'}
+
+def _tagged(ph, mappings):
+    """(start, end, rule name) of every rule the phonetizer tagged, for quran-transcript 0.6 (rules on each letter
+    mapping) and ≥ 0.7 (rules on the phonetic script, `tajweed_rules` left empty)"""
+    if not hasattr(mappings, 'ph_to_taj_rule_metas'):
+        return [(*m.pos, type(r).__name__) for m in mappings for r in m.tajweed_rules or []]
+    out = []
+    for m in (m for metas in mappings.ph_to_taj_rule_metas for m in metas):
+        name, (a, b) = RULE_TYPES.get(m.rule_type.name), m.pivot
+        if name is None: continue
+        if name == 'MottaselMaddRule' and ph[b:] == 'ء': name = 'MottaselMaddPauseRule'  # stopping on the hamza
+        out.append((a, b, name))
+    return out
+
+
 @dataclass
 class Unit:  # one thing a teacher listens for, at [s, e) of the expected script
     s: int; e: int; kind: str; word: int
@@ -102,35 +123,32 @@ def expected(words, moshaf=None, riwaya='hafs'):
                  for w, p0 in zip(words, [sum(len(x) + 1 for x in words[:k]) for k in range(len(words))])]
 
     units, ruled = [], set()
-    for m in mp:  # tagged rules: every madd, qalqalah
-        for r in m.tajweed_rules or []:
-            a, b = m.pos
-            name = type(r).__name__
-            if name in MADD:
-                seg = ph[a:b]
-                c = next((ch for ch in seg if ch in LONG), None) or (seg[0] if name == 'LeenMaddRule' else None)
-                if c is None: continue
-                # the counts actually written: the long vowel repeated (+1 for a lin: its و/ي is the first count)
-                j = seg.index(c); k = j
-                while k < len(seg) and seg[k] == c: k += 1
-                allowed = MADD[name][0]
-                if warsh:
-                    # badal: a natural madd right after a hamza (ءَامَنُوا, إِيمَٰن, أُوتُوا)
-                    w_ = word_at(a)
-                    if name == 'NormalMaddRule' and a + j >= 2 and ph[a + j - 2] == 'ء' and ph[a + j - 1] in HARAKAT:
-                        name = 'BadalMadd'
-                    # after naql into the article the hamza is gone but the madd is still a badal: ٱلَاخِرَةِ (lākhira)
-                    elif name == 'NormalMaddRule' and a + j >= 2 and ph[a + j - 2] == 'ل' and 'ٱلَا' in words[w_] \
-                            and ph.find('لَا', spans[w_][0]) == a + j - 2:
-                        name = 'BadalMadd'
-                    allowed = WARSH_ALLOWED[name]
-                golden = k - j + (name == 'LeenMaddRule')
-                units.append(Unit(a + j, a + k, 'madd', word_at(a), golden=WARSH_GOLDEN.get(name, golden) if warsh else golden,
-                                  allowed=allowed, rule=name, char=c))
-                ruled.update(range(a + j, a + k))
-            elif name == 'Qalqalah':
-                q = ph.find('ڇ', a, b)
-                if q >= 0: units.append(Unit(q, q + 1, 'qalqalah', word_at(q), char='ڇ')); ruled.add(q)
+    for a, b, name in _tagged(ph, mp):  # tagged rules: every madd, qalqalah
+        if name in MADD:
+            seg = ph[a:b]
+            c = next((ch for ch in seg if ch in LONG), None) or (seg[0] if name == 'LeenMaddRule' else None)
+            if c is None: continue
+            # the counts actually written: the long vowel repeated (+1 for a lin: its و/ي is the first count)
+            j = seg.index(c); k = j
+            while k < len(seg) and seg[k] == c: k += 1
+            allowed = MADD[name][0]
+            if warsh:
+                # badal: a natural madd right after a hamza (ءَامَنُوا, إِيمَٰن, أُوتُوا)
+                w_ = word_at(a)
+                if name == 'NormalMaddRule' and a + j >= 2 and ph[a + j - 2] == 'ء' and ph[a + j - 1] in HARAKAT:
+                    name = 'BadalMadd'
+                # after naql into the article the hamza is gone but the madd is still a badal: ٱلَاخِرَةِ (lākhira)
+                elif name == 'NormalMaddRule' and a + j >= 2 and ph[a + j - 2] == 'ل' and 'ٱلَا' in words[w_] \
+                        and ph.find('لَا', spans[w_][0]) == a + j - 2:
+                    name = 'BadalMadd'
+                allowed = WARSH_ALLOWED[name]
+            golden = k - j + (name == 'LeenMaddRule')
+            units.append(Unit(a + j, a + k, 'madd', word_at(a), golden=WARSH_GOLDEN.get(name, golden) if warsh else golden,
+                              allowed=allowed, rule=name, char=c))
+            ruled.update(range(a + j, a + k))
+        elif name == 'Qalqalah':
+            q = ph.find('ڇ', a, b)
+            if q >= 0: units.append(Unit(q, q + 1, 'qalqalah', word_at(q), char='ڇ')); ruled.add(q)
     if warsh:  # lin before a hamza in the same word (شَيْءٍ, سَوْءَ): Warsh lengthens it, 4 or 6
         for i in range(1, len(ph) - 1):
             if ph[i] in 'يو' and ph[i - 1] == 'َ' and ph[i + 1] == 'ء' and i not in ruled and word_at(i) == word_at(i + 1):
@@ -150,7 +168,9 @@ def expected(words, moshaf=None, riwaya='hafs'):
                 kind = 'idgham_ghunnah' if (prev_w != w and vanishing[prev_w]) else 'ghunnah'
                 units.append(Unit(i, j, kind, prev_w if kind == 'idgham_ghunnah' else w, golden=n, char=c))
             elif c in 'يو' and n >= 3:  # «مَن يَقُولُ» → مَيييَقُ : nun merged into ي / و with ghunnah
-                units.append(Unit(i, j, 'idgham_ghunnah', w, golden=n, char=c))
+                # quran-transcript ≥ 0.7 gives the whole sound to the second word; the nun belongs to the first
+                k = w - 1 if w and i == spans[w][0] and vanishing[w - 1] else w
+                units.append(Unit(i, j, 'idgham_ghunnah', k, golden=n, char=c))
             elif c not in LONG and c not in HARAKAT and n == 2:  # a doubled letter: shadda, or idgham without ghunnah
                 prev_w = word_at(i - 1) if i else w
                 if i == spans[w][0] and prev_w != w and vanishing[prev_w]:
